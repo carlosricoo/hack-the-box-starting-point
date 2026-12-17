@@ -83,9 +83,3 @@ From a Blue Team perspective, the following activities should be monitored:
 This lab demonstrated how insecure network services and weak authentication configurations can introduce significant security risks.
 
 It also reinforced the importance of service enumeration, secure remote administration, and proper access control.
-
-## References
-
-- [Hack The Box Starting Point](https://app.hackthebox.com/starting-point)
-
-[Return to main repository](../README.md)
