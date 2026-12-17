@@ -1,5 +1,4 @@
-
-# Dancing — Hack The Box
+# Dancing — Hack The Box Write-Up
 
 ## Lab Overview
 
@@ -12,15 +11,16 @@
 | Operating System | Windows |
 | Identified Service | SMB |
 | Port | TCP 445 |
+| Vulnerability | Insecure File Share Access |
 | Status | Completed |
 
 ## Objectives
 
-- Identify SMB services and network shares.
-- Understand Windows file sharing.
-- Investigate insecure share permissions.
-- Analyze unauthorized file access risks.
-- Understand defensive measures for shared resources.
+- Perform network reconnaissance and service enumeration.
+- Identify exposed SMB services.
+- Enumerate Windows network shares.
+- Investigate insecure authentication and access permissions.
+- Analyze security impact and defensive countermeasures.
 
 ## Tools Used
 
@@ -30,60 +30,185 @@
 - Nmap
 - SMBClient
 
-## Service Enumeration
+## 1. Reconnaissance
 
-Network connectivity was verified before performing service enumeration with Nmap.
+Network connectivity was verified using ICMP before performing service enumeration.
 
-The scan identified an accessible SMB service.
+```bash
+ping <TARGET_IP>
+```
 
-| Port | Protocol | Service |
+## 2. Service Enumeration
+
+Nmap was used to identify open TCP ports.
+
+```bash
+nmap <TARGET_IP>
+```
+
+The scan revealed four accessible ports:
+
+| Port | State | Service |
 |---|---|---|
-| 445 | TCP | SMB |
+| 135/tcp | Open | MSRPC |
+| 139/tcp | Open | NetBIOS |
+| 445/tcp | Open | SMB |
+| 5985/tcp | Open | WSMAN |
 
-Server Message Block (SMB) is a network protocol commonly used for sharing files, directories and printers in Windows environments.
+![Nmap service enumeration](../images/dancing-nmap.png)
 
-SMBClient was used to inspect the available network shares.
+*Figure 1 — Identification of exposed Windows network services.*
 
-## Vulnerability Analysis
+TCP port 445 was selected for further investigation because it is commonly associated with Server Message Block (SMB).
 
-The investigation identified a network share named WorkShares that allowed access without requiring a password.
+SMB is a network protocol used to share files, directories, printers, and other resources.
 
-The insecure share configuration permitted unauthorized access to stored files, allowing the laboratory objective to be completed.
+## 3. SMB Share Enumeration
 
-SMB itself is not inherently insecure. The main issue identified in this lab was insufficient authentication and access control.
+SMBClient was used to enumerate the available network shares.
 
-## Security Impact
+```bash
+smbclient -L <TARGET_IP>
+```
 
-In a real corporate environment, misconfigured SMB shares could result in:
+The `-L` parameter requests a list of available shares.
+
+The following resources were identified:
+
+| Share | Type | Description |
+|---|---|---|
+| ADMIN$ | Disk | Remote administration |
+| C$ | Disk | Default administrative share |
+| IPC$ | IPC | Inter-process communication |
+| WorkShares | Disk | File sharing resource |
+
+![SMB share enumeration](../images/dancing-share-enumeration.png)
+
+*Figure 2 — Enumeration of available SMB shares.*
+
+An SMB1 workgroup discovery error appeared after the share listing, but it did not prevent the available shares from being identified.
+
+## 4. Exploitation
+
+The WorkShares resource was selected for further investigation.
+
+A connection was established without supplying a password:
+
+```bash
+smbclient //<TARGET_IP>/WorkShares -N
+```
+
+The `-N` parameter prevents SMBClient from prompting for a password.
+
+The connection succeeded, allowing the available directories to be listed.
+
+```bash
+ls
+```
+
+Two user directories were identified:
+
+- Amy.J
+- James.P
+
+![SMB share access](../images/dancing-share-access.png)
+
+*Figure 3 — Access to the WorkShares resource without supplying a password.*
+
+## 5. Directory Enumeration and File Retrieval
+
+The available user directories were investigated individually.
+
+```bash
+cd Amy.J
+ls
+```
+
+The directory contained a file named worknotes.txt.
+
+The investigation continued in the second directory.
+
+```bash
+cd ..
+cd James.P
+ls
+```
+
+The flag.txt file was identified inside the James.P directory.
+
+The file was downloaded to the local environment using the SMBClient file transfer command.
+
+```bash
+get flag.txt
+```
+
+![SMB file retrieval](../images/dancing-file-transfer.png)
+
+*Figure 4 — Directory enumeration and successful file retrieval.*
+
+The laboratory objective was successfully completed.
+
+The flag value has been intentionally omitted from this documentation.
+
+## 6. Vulnerability Analysis
+
+The primary vulnerability was insufficient authentication and access control on the WorkShares network share.
+
+The insecure configuration allowed access to user directories and files without requiring a password.
+
+SMB itself is not inherently insecure. The security issue was related to the configuration of authentication and resource permissions.
+
+## 7. Security Impact
+
+In a real corporate environment, similar misconfigurations could result in:
 
 - Unauthorized access to corporate documents.
-- Exposure of sensitive or confidential information.
+- Exposure of sensitive user information.
 - Data leakage.
-- Information gathering that could support lateral movement.
+- Network reconnaissance through exposed files.
+- Exposure of information that could support lateral movement.
 
-## Defensive Recommendations
+## 8. Defensive Recommendations
 
-- Disable unauthorized guest or anonymous access.
+- Disable unnecessary anonymous and guest access.
+- Review SMB share and NTFS permissions.
 - Apply the principle of least privilege.
-- Review both share and NTFS permissions.
-- Restrict SMB access through firewalls and network segmentation.
-- Disable obsolete SMB versions, such as SMBv1, when not required.
-- Perform periodic access permission reviews.
+- Restrict SMB access using firewall rules and network segmentation.
+- Disable obsolete SMB versions when not required.
+- Conduct periodic access permission reviews.
 
-## Detection and Monitoring
+## 9. Detection and Monitoring
 
-From a Blue Team perspective, the following activities should be monitored:
+From a Blue Team perspective, potential indicators include:
 
 - Unexpected connections to TCP port 445.
-- Anonymous or guest access to shared resources.
-- Unusual file access activity.
-- Windows Security Event ID 5140 — Network share access.
-- Windows Security Event ID 5145 — Detailed network share access checks.
+- Anonymous or guest SMB sessions.
+- Unusual enumeration of network shares.
+- Unexpected file access and download activity.
+
+Relevant Windows Security Events:
+
+| Event ID | Description |
+|---|---|
+| 5140 | Network share access |
+| 5145 | Detailed network share access check |
 
 These events require the corresponding Windows audit policies to be enabled.
 
-## Lessons Learned
+Potential data sources include Windows Security logs, firewall logs, network traffic monitoring, and SIEM alerts.
 
-This lab demonstrated how insufficient file share permissions can expose sensitive information within a network.
+These are proposed defensive monitoring measures rather than detection tests performed during this lab.
 
-It reinforced the importance of authentication, access control, network segmentation, and security auditing in Windows corporate environments.
+## 10. Lessons Learned
+
+This laboratory demonstrated how insecure Windows file sharing configurations can expose sensitive information without requiring complex exploitation techniques.
+
+The practical exercise reinforced knowledge of:
+
+- Network service enumeration.
+- SMB protocol fundamentals.
+- Network share enumeration.
+- Resource authentication.
+- Directory navigation and file retrieval.
+- Windows access control.
+- Security monitoring and mitigation.
