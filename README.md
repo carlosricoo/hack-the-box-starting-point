@@ -58,3 +58,8 @@ Each lab follows a consistent documentation format:
 5. Security impact
 6. Mitigation and defensive recommendations
 7. Lessons learned
+
+## References
+
+- [Hack The Box](https://www.hackthebox.com/)
+- [Hack The Box Starting Point](https://app.hackthebox.com/starting-point)
